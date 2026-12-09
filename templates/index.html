@@ -144,6 +144,10 @@
   .modal-close:hover { color:var(--text); }
   .modal-body { padding:20px 24px; display:flex; flex-direction:column; gap:20px; }
   .modal-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:10px; }
+  .tier-badges { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; align-items:center; }
+  .tier-badge { font-size:.72rem; font-weight:600; padding:3px 9px; border-radius:999px; border:1px solid currentColor; white-space:nowrap; cursor:help; }
+  .tier-badge.secondary { color:var(--muted); font-weight:500; }
+  .tier-listeners { font-size:.72rem; color:var(--muted); }
   .modal-stat { background:var(--bg3); border-radius:8px; padding:12px; text-align:center; }
   .modal-stat .v { font-size:1.3rem; font-weight:700; color:var(--acc); }
   .modal-stat .l { font-size:0.7rem; color:var(--muted); text-transform:uppercase; margin-top:2px; }
@@ -541,7 +545,10 @@
 <div class="modal-backdrop" id="artistModal" onclick="closeArtistModal(event)">
   <div class="modal">
     <div class="modal-header">
-      <h2 id="modalArtistName"></h2>
+      <div style="flex:1">
+        <h2 id="modalArtistName"></h2>
+        <div class="tier-badges" id="modalArtistTier"></div>
+      </div>
       <button class="modal-close" onclick="closeArtistModal()">&times;</button>
     </div>
     <div class="modal-body">
@@ -1103,6 +1110,7 @@ async function openArtist(name) {
   const modal = document.getElementById('artistModal');
   modal.classList.add('open');
   document.getElementById('modalArtistName').textContent = name;
+  document.getElementById('modalArtistTier').innerHTML = '';
   document.getElementById('modalStats').innerHTML    = '<div style="color:var(--muted);font-size:.85rem" class="loading-dots">Loading</div>';
   document.getElementById('modalTracks').innerHTML   = '';
   document.getElementById('modalAlbums').innerHTML   = '';
@@ -1126,7 +1134,48 @@ async function openArtist(name) {
   }
 }
 
+// Popularity tiers by global Last.fm listeners (highest threshold first).
+const POPULARITY_TIERS = [
+  { min: 3_000_000, label: 'Superstar',        color: '#ffd166', desc: '3M+ listeners' },
+  { min: 1_000_000, label: 'Mainstream',       color: '#f4a261', desc: '1M – 3M listeners' },
+  { min:   500_000, label: 'Well-known',       color: '#e9c46a', desc: '500K – 1M listeners' },
+  { min:   200_000, label: 'Indie favourite',  color: '#90be6d', desc: '200K – 500K listeners' },
+  { min:    50_000, label: 'Indie',            color: '#43aa8b', desc: '50K – 200K listeners' },
+  { min:    10_000, label: 'Underground',      color: '#4d96ff', desc: '10K – 50K listeners' },
+  { min:     1_000, label: 'Very obscure',     color: '#9d7bff', desc: '1K – 10K listeners' },
+  { min:         0, label: 'Basement tape',    color: '#d16ba5', desc: 'under 1K listeners' },
+];
+
+function popularityTier(listeners) {
+  if (listeners == null || listeners <= 0) return null;
+  return POPULARITY_TIERS.find(t => listeners >= t.min);
+}
+
+// Plays per listener: how devoted the average listener is.
+function devotionTag(listeners, plays) {
+  if (!listeners || !plays) return null;
+  const ratio = plays / listeners;
+  if (ratio >= 50) return { label: 'Cult following', desc: `${ratio.toFixed(0)} plays per listener — fans listen obsessively` };
+  if (ratio < 10)  return { label: 'Casual reach',   desc: `${ratio.toFixed(1)} plays per listener — many know a song or two` };
+  return null;
+}
+
+function renderArtistTier(p) {
+  const el = document.getElementById('modalArtistTier');
+  const tier = popularityTier(p.listeners);
+  if (!tier) {
+    el.innerHTML = '<span class="tier-listeners">No listener data yet — run the artist stats enrichment</span>';
+    return;
+  }
+  const dev = devotionTag(p.listeners, p.global_plays);
+  el.innerHTML =
+    `<span class="tier-badge" style="color:${tier.color}" title="${tier.desc}">${tier.label}</span>` +
+    (dev ? `<span class="tier-badge secondary" title="${dev.desc}">${dev.label}</span>` : '') +
+    `<span class="tier-listeners">${_fmtListeners(p.listeners)} on Last.fm</span>`;
+}
+
 function renderArtistModal(p) {
+  renderArtistTier(p);
   const firstDate = p.first_date || '—';
   document.getElementById('modalStats').innerHTML = `
     <div class="modal-stat"><div class="v">${p.total_plays.toLocaleString()}</div><div class="l">Plays</div></div>

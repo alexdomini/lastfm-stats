@@ -414,6 +414,12 @@ def get_artist_profile(artist):
         (artist,)
     ).fetchall()}
 
+    # global Last.fm popularity (may be missing if not enriched yet)
+    g = conn.execute(
+        "SELECT listeners, playcount FROM artist_global_stats WHERE artist = ?",
+        (artist,)
+    ).fetchone()
+
     conn.close()
 
     # build album scores
@@ -458,6 +464,8 @@ def get_artist_profile(artist):
         "albums":        albums_scored[:10],
         "monthly":       monthly,
         "missing_years": missing_years,
+        "listeners":     g["listeners"] if g else None,
+        "global_plays":  g["playcount"] if g else None,
     }
 
 
